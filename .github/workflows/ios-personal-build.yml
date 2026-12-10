@@ -1,0 +1,63 @@
+name: Build iPhone IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      RCT_NO_LAUNCH_PACKAGER: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18.0"
+
+      - name: Install JavaScript dependencies
+        run: corepack yarn@1.22.22 install --frozen-lockfile
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+
+      - name: Install iOS dependencies
+        working-directory: ios
+        run: bundle exec pod install --repo-update
+
+      - name: Build Release for iPhone
+        run: |
+          printf '%s\n' 'API_URL=https://api.tricehsk.id.vn/api/v1' > .env
+          xcodebuild -workspace ios/apphsk.xcworkspace -scheme apphsk \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Package IPA for personal signing
+        run: |
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/apphsk.app"
+          test -x "$app/apphsk"
+          test -s "$app/main.jsbundle"
+          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Info.plist")" = iPhoneOS
+          stage="$RUNNER_TEMP/ipa"
+          mkdir -p "$stage/Payload"
+          ditto "$app" "$stage/Payload/apphsk.app"
+          cd "$stage"
+          /usr/bin/zip -qry "$RUNNER_TEMP/HSK-Masta.ipa" Payload
+          unzip -tq "$RUNNER_TEMP/HSK-Masta.ipa"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HSK-Masta-iPhone
+          path: ${{ runner.temp }}/HSK-Masta.ipa
+          if-no-files-found: error
+          compression-level: 0
