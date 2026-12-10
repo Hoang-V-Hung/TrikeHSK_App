@@ -36,6 +36,17 @@ jobs:
         # Use the MMKVCore version required by NitroMmkv in yarn.lock.
         run: bundle exec pod update MMKVCore
 
+      - name: Compile the PhotosUI picker as Objective-C
+        run: |
+          bundle exec ruby -rxcodeproj <<'RUBY'
+          project = Xcodeproj::Project.open("ios/apphsk.xcodeproj")
+          picker = project.files.find { |file| file.path == "apphsk/AvatarPicker.mm" }
+          abort "AvatarPicker.mm is missing from the Xcode project" unless picker
+          picker.last_known_file_type = nil
+          picker.explicit_file_type = "sourcecode.c.objc"
+          project.save
+          RUBY
+
       - name: Build Release for iPhone
         run: |
           printf '%s\n' 'API_URL=https://api.tricehsk.id.vn/api/v1' > .env
