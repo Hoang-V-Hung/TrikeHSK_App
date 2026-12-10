@@ -32,7 +32,8 @@ jobs:
 
       - name: Install iOS dependencies
         working-directory: ios
-        run: bundle exec pod install --repo-update
+        # Use the MMKVCore version required by NitroMmkv in yarn.lock.
+        run: bundle exec pod update MMKVCore
 
       - name: Build Release for iPhone
         run: |
