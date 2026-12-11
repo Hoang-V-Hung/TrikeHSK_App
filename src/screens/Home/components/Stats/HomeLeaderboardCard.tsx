@@ -61,7 +61,7 @@ export const HomeLeaderboardCard = ({ onSeeAll }: HomeLeaderboardCardProps) => {
               <Text style={{ fontSize: ms(22) }}>🏆</Text>
             </View>
             <Text numberOfLines={2} style={{ color: '#111827', fontSize: ms(16), fontWeight: '700', marginLeft: hs(12), flexShrink: 1 }}>
-              {data && !data.hasAuthoritativeRanks && !data.isComplete ? 'EXP trong danh sách đã tải' : 'Bảng xếp hạng EXP'}
+              {data && !data.hasAuthoritativeRanks && !data.isComplete ? 'EXP trong danh sách đã tải' : 'Bảng xếp hạng'}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity activeOpacity={0.7} onPress={onSeeAll}>
