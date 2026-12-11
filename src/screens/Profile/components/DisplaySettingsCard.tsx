@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Switch } from 'react-native';
-import { useTheme, hs, vs, ms } from '@/theme';
+import { View, Text } from 'react-native';
+import { hs, vs, ms } from '@/theme';
+import { SettingsSwitchRow } from './SettingsSwitchRow';
 
 interface DisplaySettingsCardProps {
   showPinyin: boolean;
@@ -8,8 +9,6 @@ interface DisplaySettingsCardProps {
 }
 
 export function DisplaySettingsCard({ showPinyin, setShowPinyin }: DisplaySettingsCardProps) {
-  const { layout } = useTheme();
-
   return (
     <View
       style={{
@@ -45,18 +44,11 @@ export function DisplaySettingsCard({ showPinyin, setShowPinyin }: DisplaySettin
         Cách các bài học hiển thị mặc định trên mọi thiết bị của bạn.
       </Text>
 
-      {/* Toggle Setting Row */}
-      <View style={[layout.row, layout.justifyBetween, layout.itemsCenter, { marginBottom: vs(6) }]}>
-        <Text style={{ color: '#000000', fontSize: ms(16), fontWeight: '700' }}>
-          Hiện pinyin trong bài học
-        </Text>
-        <Switch
-          onValueChange={setShowPinyin}
-          thumbColor="#FFFFFF"
-          trackColor={{ false: '#D1D5DB', true: '#1E293B' }}
-          value={showPinyin}
-        />
-      </View>
+      <SettingsSwitchRow
+        label="Hiện pinyin trong bài học"
+        value={showPinyin}
+        onValueChange={setShowPinyin}
+      />
       <Text
         style={{
           color: '#6B7280',

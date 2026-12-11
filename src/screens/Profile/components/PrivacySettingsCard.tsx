@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Switch } from 'react-native';
-import { useTheme, hs, vs, ms } from '@/theme';
+import { View, Text } from 'react-native';
+import { hs, vs, ms } from '@/theme';
+import { SettingsSwitchRow } from './SettingsSwitchRow';
 
 interface PrivacySettingsCardProps {
   anonymousActivity: boolean;
@@ -8,8 +9,6 @@ interface PrivacySettingsCardProps {
 }
 
 export function PrivacySettingsCard({ anonymousActivity, setAnonymousActivity }: PrivacySettingsCardProps) {
-  const { layout } = useTheme();
-
   return (
     <View
       style={{
@@ -45,18 +44,11 @@ export function PrivacySettingsCard({ anonymousActivity, setAnonymousActivity }:
         Kiểm soát thông tin hiển thị công khai trên trang chủ.
       </Text>
 
-      {/* Toggle Setting Row */}
-      <View style={[layout.row, layout.justifyBetween, layout.itemsCenter, { marginBottom: vs(6) }]}>
-        <Text style={{ color: '#000000', fontSize: ms(16), fontWeight: '700' }}>
-          Hiển thị hoạt động ẩn danh trên trang chủ
-        </Text>
-        <Switch
-          onValueChange={setAnonymousActivity}
-          thumbColor="#FFFFFF"
-          trackColor={{ false: '#D1D5DB', true: '#1E293B' }}
-          value={anonymousActivity}
-        />
-      </View>
+      <SettingsSwitchRow
+        label="Hiển thị hoạt động ẩn danh trên trang chủ"
+        value={anonymousActivity}
+        onValueChange={setAnonymousActivity}
+      />
       <Text
         style={{
           color: '#6B7280',

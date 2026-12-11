@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, FlatList, ActivityIndicator, Modal, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard, ScrollView, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppAlert } from '@/services/feedback/appAlert';
 import { ScreenHeader } from '@/components/molecules';
 import { HskExamCard } from './HskExamCard';
@@ -23,10 +23,18 @@ interface Props {
   onViewResult?: (examId: string) => void;
 }
 
+const GRID_PADDING = 12;
+const GRID_GAP = 16;
+const MIN_CARD_WIDTH = 128;
+
 export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, onViewResult }: Props) => {
   const { colors } = useTheme();
   const { width, fontScale } = useWindowDimensions();
-  const columns = width >= 600 && fontScale < 1.3 ? 2 : 1;
+  const { left, right } = useSafeAreaInsets();
+  const gridWidth = width - left - right - GRID_PADDING * 2;
+  const halfWidth = (gridWidth - GRID_GAP) / 2;
+  const columns = halfWidth >= MIN_CARD_WIDTH * fontScale ? 2 : 1;
+  const cardWidth = columns === 2 ? halfWidth : gridWidth;
   const controlSizes = useControlSizes();
   // Align the icon with the first line, regardless of how many lines the title wraps to.
   const closeButtonTop = ms(24) + (ms(26) * fontScale - controlSizes.touchTarget) / 2;
@@ -151,8 +159,8 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
         data={fullList}
         keyExtractor={(item) => item.id}
         numColumns={columns}
-        columnWrapperStyle={columns === 2 ? { justifyContent: 'space-between' } : undefined}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20 }}
+        columnWrapperStyle={columns === 2 ? { columnGap: GRID_GAP } : undefined}
+        contentContainerStyle={{ paddingHorizontal: GRID_PADDING, paddingTop: 8, paddingBottom: 20 }}
         showsVerticalScrollIndicator={false}
         refreshing={refreshing}
         onRefresh={refreshList}
@@ -161,7 +169,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
             key={item.id} 
             item={item} 
             order={orders.get(Number(item.id))}
-            compact={columns === 1}
+            width={cardWidth}
             onPress={() => handlePressExam(item)} 
             result={examResults?.[item.id]}
             onHistoryPress={() => onViewResult?.(item.id)}
