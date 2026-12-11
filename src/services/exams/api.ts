@@ -13,8 +13,9 @@ export class ExamResponseMismatchError extends Error {
 }
 
 const hydrateExamQuestions = async (exam: BackendExam): Promise<BackendExam> => {
+  if (exam.access?.canAttempt !== true) return exam;
   const links = (exam.sections ?? []).flatMap((section) => section.sectionQuestions ?? []);
-  if (isOffline() && exam.access?.canAttempt !== false && !links.length) {
+  if (isOffline() && !links.length) {
     throw new OfflineUnavailableError();
   }
   const missing = new Set(links.filter((link) => !link.question || link.question.id !== link.questionId).map((link) => link.questionId));
@@ -72,7 +73,7 @@ export const examsApi = {
     loadLesson(
       `exam:${id}`,
       () => examsApi.getExamById(id),
-      (exam) => exam.id === id && exam.access?.canAttempt !== false &&
+      (exam) => exam.id === id && exam.access?.canAttempt === true &&
         (exam.sections ?? []).some((section) => section.sectionQuestions?.length),
     ),
 

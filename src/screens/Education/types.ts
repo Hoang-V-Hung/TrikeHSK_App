@@ -1,3 +1,5 @@
+import type { ExamAccess } from '@/services/exams/types';
+
 export type SkillType = 'NGHE' | 'NOI' | 'DOC' | 'VIET';
 
 export type EducationViewMode = 'main' | 'examList' | 'examTest' | 'examResult' | 'examReview' | 'skillSetup' | 'skillFlashcard' | 'skillPractice' | 'skillPracticeResult' | 'speakingPracticeSetup' | 'speakingPractice' | 'speakingPracticeResult' | 'readingPracticeSetup' | 'readingPractice' | 'readingPracticeResult';
@@ -73,7 +75,7 @@ export interface HskExam {
   name: string;
   timeLimit: number;
   totalQuestions?: number;
-  canAttempt?: boolean;
+  access?: ExamAccess;
   listeningCount: number;
   readingCount: number;
   writingCount?: number;

@@ -3,6 +3,9 @@ import { View, Text, FlatList, SafeAreaView, ActivityIndicator, Modal, TextInput
 import { AppAlert } from '@/services/feedback/appAlert';
 import { ScreenHeader } from '@/components/molecules';
 import { HskExamCard } from './HskExamCard';
+import ExamPurchaseModal from './ExamPurchaseModal';
+import { examSaleIssue, payosEnabled, pendingExamPayments } from '@/services/exams/purchases';
+import { isOffline } from '@/services/offline/store';
 import { examsApi, ExamResponseMismatchError } from '@/services/exams/api';
 import { transformBackendExamToApp } from '@/services/exams/transformers';
 import { HskExam, ExamResult } from '../../types';
@@ -34,6 +37,12 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
 
   const [selectedExam, setSelectedExam] = useState<HskExam | null>(null);
+  const [purchaseId, setPurchaseId] = useState<number>();
+  const refreshedExams = useRef(new Map<string, HskExam>());
+  const updateExam = useCallback((detail: HskExam) => {
+    refreshedExams.current.set(detail.id, detail);
+    setFullList(list => list.map(item => item.id === detail.id ? detail : item));
+  }, []);
   const [examTime, setExamTime] = useState<string>('');
   const [examTimeError, setExamTimeError] = useState<string>();
 
@@ -41,8 +50,8 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
     requestInFlight.current = true;
     try {
       const response = await examsApi.getExams({ hskLevel, page: nextPage, limit: 10 });
-      const exams = response.data.map((exam) => transformBackendExamToApp(exam, true));
       if (generation.current !== requestGeneration) return;
+      const exams = response.data.map((exam) => refreshedExams.current.get(String(exam.id)) ?? transformBackendExamToApp(exam, true));
       setFullList(previous => nextPage === 1 ? exams : [...previous, ...exams]);
       setPage(nextPage);
       setTotalPages(response.totalPages);
@@ -59,27 +68,27 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
 
   useEffect(() => {
     const requestGeneration = ++generation.current;
+    refreshedExams.current.clear();
     setFullList([]);
     setPage(0);
     setTotalPages(1);
     setSelectedExam(null);
+    setPurchaseId(payosEnabled ? pendingExamPayments(hskLevel)[0]?.examId : undefined);
     setIsLoading(true);
     setIsLoadingMore(false);
     void loadPage(1, requestGeneration);
     return () => { generation.current += 1; };
-  }, [loadPage]);
+  }, [loadPage, hskLevel]);
 
   const handlePressExam = (item: HskExam) => {
-    if (item.canAttempt === false) {
-      AppAlert.warning('Đề thi chưa được mở khóa', 'Bạn cần mở khóa đề trước khi làm bài.');
+    if (item.access?.canAttempt !== true && payosEnabled && item.totalQuestions && !item.unsupportedSkills?.length) {
+      if (isOffline()) AppAlert.info('Đang ngoại tuyến', 'Kết nối mạng để kiểm tra hoặc mua đề này.');
+      else setPurchaseId(Number(item.id));
       return;
     }
-    if (item.totalQuestions === 0) {
-      AppAlert.warning('Đề thi chưa có câu hỏi', 'Vui lòng chọn đề thi khác.');
-      return;
-    }
-    if (item.unsupportedSkills?.length) {
-      AppAlert.warning('Đề thi chưa được hỗ trợ', 'Đề này có kỹ năng Nói mà giao diện hiện tại chưa hỗ trợ.');
+    const problem = examSaleIssue(item);
+    if (problem || !item.access?.canAttempt) {
+      AppAlert.warning('Chưa thể làm đề', problem || 'Đề thi chưa được mở khóa.');
       return;
     }
     setSelectedExam(item);
@@ -109,8 +118,9 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
   };
 
   const visibleExams = fullList;
+  const pending = pendingExamPayments(hskLevel);
 
-  if (isLoading) {
+  if (isLoading && !purchaseId) {
     return (
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
         <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} onBack={onBack} />
@@ -136,6 +146,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
           <HskExamCard 
             key={item.id} 
             item={item} 
+            pending={pending.some(entry => entry.examId === Number(item.id))}
             hskLevel={hskLevel}
             onPress={() => handlePressExam(item)} 
             result={examResults?.[item.id]}
@@ -154,6 +165,10 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
           </View>
         }
       />
+
+      {purchaseId !== undefined && <ExamPurchaseModal key={purchaseId} examId={purchaseId} level={hskLevel}
+        listedExam={fullList.find(item => Number(item.id) === purchaseId)} onExamChange={updateExam}
+        onClose={() => setPurchaseId(undefined)} />}
 
       {isLoadingMore && (
         <View style={{

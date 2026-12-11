@@ -83,10 +83,15 @@ export const transformBackendExamToApp = (
     if (summaryOnly) {
       const count = sec.questionCount ?? secQuestions.length;
       const skill = sec.skill ?? secQuestions.find((link) => link.question)?.question?.skill;
-      if (skill === 'LISTENING') listeningCount += count;
-      if (skill === 'READING') readingCount += count;
-      if (skill === 'WRITING') writingCount += count;
-      if (skill === 'SPEAKING') unsupportedSkills.add(skill);
+      const skills = sec.skills ?? [skill];
+      if (skills.length === 1) {
+        if (skills[0] === 'LISTENING') listeningCount += count;
+        if (skills[0] === 'READING') readingCount += count;
+        if (skills[0] === 'WRITING') writingCount += count;
+      }
+      for (const value of skills) {
+        if (value && !['LISTENING', 'READING', 'WRITING'].includes(value)) unsupportedSkills.add(value);
+      }
       return;
     }
     secQuestions.forEach((sq) => {
@@ -132,7 +137,7 @@ export const transformBackendExamToApp = (
       (sum, section) => sum + (section.questionCount ?? section.sectionQuestions?.length ?? 0),
       0,
     ),
-    canAttempt: backendExam.access?.canAttempt,
+    access: backendExam.access,
     listeningCount,
     readingCount,
     writingCount,

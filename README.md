@@ -16,6 +16,8 @@ HSK Masta là ứng dụng di động giúp người học tiếng Trung luyện
 
 Khi mất mạng, người học có thể tiếp tục với nội dung đã lưu trên thiết bị. Ứng dụng đồng bộ các hoạt động đang chờ khi kết nối lại. Đăng nhập lần đầu và ghép trận PK cần kết nối đến backend.
 
+Mỗi cấp HSK có một đề mẫu miễn phí. Bản cài thử Android và iPhone có luồng mua từng đề bằng payOS và theo dõi đơn khi quay lại ứng dụng. Xem cấu hình và cách kiểm thử trong [kế hoạch mua đề](docs/ke-hoach-mua-de-payos.md).
+
 ## 1. Chuẩn bị môi trường
 
 | Thành phần | Cần chuẩn bị |

@@ -3,21 +3,31 @@ import { TouchableOpacity, Text, View } from 'react-native';
 import Svg, { Path, Circle } from 'react-native-svg';
 import { ExamResult, HskExam } from '../../types';
 import { ms, hs, vs } from '@/theme';
+import { formatExamPrice, hasExamPrice, payosEnabled } from '@/services/exams/purchases';
 
 interface Props {
   item: HskExam;
+  pending?: boolean;
   hskLevel: number;
   onPress: () => void;
   result?: ExamResult;
   onHistoryPress?: () => void;
 }
 
-export const HskExamCard = ({ item, onPress, result, onHistoryPress }: Props) => {
+export const HskExamCard = ({ item, pending, onPress, result, onHistoryPress }: Props) => {
   const indexStr = item.name.split('Đề ')[1] || '1';
   const watermarkText = indexStr.padStart(2, '0');
   const isCompleted = !!result;
   const counted = item.listeningCount + item.readingCount + (item.writingCount ?? 0);
   const showBreakdown = counted > 0 && (item.totalQuestions === undefined || counted === item.totalQuestions);
+  let accessLabel = 'Kiểm tra quyền';
+  if (!item.totalQuestions) accessLabel = 'Chưa có câu hỏi';
+  else if (item.unsupportedSkills?.length) accessLabel = 'Chưa hỗ trợ trên app';
+  else if (item.access?.isFree) accessLabel = 'Miễn phí · Làm bài';
+  else if (item.access?.isPurchased) accessLabel = 'Đã mua · Làm bài';
+  else if (item.access?.canAttempt) accessLabel = 'Làm bài';
+  else if (pending) accessLabel = 'Đơn đang chờ';
+  else if (hasExamPrice(item.access)) accessLabel = payosEnabled ? 'Mua đề · ' + formatExamPrice(item.access.price) : 'Đề đã khóa';
 
   const handleCardPress = () => {
     console.log('[HskExamCard] Card pressed:', item.id, item.name);
@@ -33,6 +43,8 @@ export const HskExamCard = ({ item, onPress, result, onHistoryPress }: Props) =>
     <View style={{ width: '48%', marginBottom: vs(16) }}>
       {/* Main Card - ấn vào đây mở popup */}
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={item.name + ', ' + accessLabel}
         activeOpacity={0.7}
         onPress={handleCardPress}
         style={{
@@ -98,6 +110,8 @@ export const HskExamCard = ({ item, onPress, result, onHistoryPress }: Props) =>
             </Text>
           )}
         </View>
+
+        <Text style={{ color: '#1F4086', marginTop: vs(14), fontSize: ms(14), fontWeight: '700' }}>{accessLabel}</Text>
 
         {/* Watermark */}
         <Text

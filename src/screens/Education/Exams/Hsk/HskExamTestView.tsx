@@ -78,7 +78,7 @@ export const HskExamTestView = ({ examId, durationMin, onBack, onSubmit, isRevie
         setIsLoading(true);
         const res = await examsApi.openExam(Number(examId));
         if (cancelled) return;
-        if (res.access?.canAttempt === false) {
+        if (res.access?.canAttempt !== true) {
           AppAlert.warning('Đề thi chưa được mở khóa', 'Bạn cần mở khóa đề trước khi làm bài.', [{ text: 'OK', onPress: () => onBackRef.current() }]);
           return;
         }

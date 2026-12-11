@@ -14,8 +14,17 @@ export interface BackendExamSection {
   order: number;
   audioUrl?: string | null;
   skill?: BackendQuestion['skill'];
+  skills?: BackendQuestion['skill'][];
   questionCount?: number;
   sectionQuestions?: BackendExamSectionQuestion[];
+}
+
+export interface ExamAccess {
+  canAttempt: boolean;
+  isFree: boolean;
+  isPurchased: boolean;
+  price: number;
+  currency: 'VND';
 }
 
 export interface BackendExam {
@@ -25,7 +34,7 @@ export interface BackendExam {
   hskLevel: number;
   sections?: BackendExamSection[];
   totalQuestions?: number;
-  access?: { canAttempt: boolean };
+  access?: ExamAccess;
   createdAt?: string;
   updatedAt?: string;
 }
