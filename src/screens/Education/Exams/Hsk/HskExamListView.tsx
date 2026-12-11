@@ -23,18 +23,12 @@ interface Props {
   onViewResult?: (examId: string) => void;
 }
 
-const GRID_PADDING = 12;
-const GRID_GAP = 16;
-const MIN_CARD_WIDTH = 128;
-
 export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, onViewResult }: Props) => {
   const { colors } = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const { left, right } = useSafeAreaInsets();
-  const gridWidth = width - left - right - GRID_PADDING * 2;
-  const halfWidth = (gridWidth - GRID_GAP) / 2;
-  const columns = halfWidth >= MIN_CARD_WIDTH * fontScale ? 2 : 1;
-  const cardWidth = columns === 2 ? halfWidth : gridWidth;
+  const gridPadding = hs(12);
+  const cardWidth = (width - left - right - gridPadding * 2) * 0.48;
   const controlSizes = useControlSizes();
   // Align the icon with the first line, regardless of how many lines the title wraps to.
   const closeButtonTop = ms(24) + (ms(26) * fontScale - controlSizes.touchTarget) / 2;
@@ -155,20 +149,20 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
       <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} titleNumberOfLines={2} onBack={onBack} />
 
       <FlatList
-        key={columns}
         data={fullList}
         keyExtractor={(item) => item.id}
-        numColumns={columns}
-        columnWrapperStyle={columns === 2 ? { columnGap: GRID_GAP } : undefined}
-        contentContainerStyle={{ paddingHorizontal: GRID_PADDING, paddingTop: 8, paddingBottom: 20 }}
+        numColumns={2}
+        columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: vs(16) }}
+        contentContainerStyle={{ paddingHorizontal: gridPadding, paddingTop: vs(8), paddingBottom: vs(80) }}
         showsVerticalScrollIndicator={false}
         refreshing={refreshing}
         onRefresh={refreshList}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <HskExamCard 
             key={item.id} 
             item={item} 
             order={orders.get(Number(item.id))}
+            ordinal={index + 1}
             width={cardWidth}
             onPress={() => handlePressExam(item)} 
             result={examResults?.[item.id]}

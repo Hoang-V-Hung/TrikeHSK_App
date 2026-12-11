@@ -54,8 +54,8 @@ Trên mỗi hệ điều hành, dùng hai tài khoản học viên và một c�
 
 ## Bản sửa sau khi thử trên iPhone 12
 
-Tiêu đề Thống kê nằm trong vùng an toàn của màn hình. Danh sách đề dùng lưới hai cột với viền đậm và thời lượng màu đỏ như bản gốc, gồm cả iPhone 12. Tên đề có đủ bề ngang và số nền nằm trong viền từng thẻ. Khi cỡ chữ rất lớn và bề ngang còn lại quá hẹp, app xếp thẻ thành một cột để đọc trọn nội dung. Trong Cài đặt, nhãn có thể xuống dòng để công tắc nằm trong thẻ.
+Tiêu đề Thống kê nằm trong vùng an toàn của màn hình. Danh sách đề giữ lưới hai cột và bố cục thẻ gốc. Số đỏ trên nền là thứ tự hiển thị 01, 02, 03. Mỗi số nằm gọn trong viền thẻ và tiếp tục đếm khi tải thêm đề. Trong Cài đặt, nhãn có thể xuống dòng để công tắc nằm trong thẻ.
 
 App theo dõi cùng mã đơn khi payOS chuyển hướng, mở cửa sổ mới hoặc khi người học quay lại từ app ngân hàng. App nhớ các đơn đang xác nhận hoặc đã trả tiền theo tài khoản, ẩn thao tác trả thêm khi đang đối soát và tự về danh sách sau khi API cấp quyền làm đề. Bản sửa dùng các API hiện có.
 
-Đã chạy 24 ca kiểm thử, gồm các cấu hình hiển thị iOS và Android, chữ phóng to, quay về từ payOS, mất kết nối và khôi phục quyền sau khi đóng màn thanh toán. Cần kiểm tra bản cài mới trên máy thực và dùng giao dịch đã có để đối chiếu quyền của đúng tài khoản.
+Đã chạy 26 ca kiểm thử, gồm lưới hai cột, thứ tự liên tục khi tải thêm đề, công tắc Cài đặt, vùng an toàn, quay về từ payOS, mất kết nối và khôi phục quyền làm đề. Cần kiểm tra bản cài mới trên máy thực và dùng giao dịch đã có để đối chiếu quyền của đúng tài khoản.
