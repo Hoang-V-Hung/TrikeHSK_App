@@ -1,5 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor, act } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { websiteUrl } from '../../../../../app.json';
 import { instance } from '@/services/instance';
@@ -8,6 +9,7 @@ import { getAuthSessionVersion } from '@/services/storage';
 import {
   pendingExamPayments,
   savePendingExamPayment,
+  trackedExamPayments,
 } from '@/services/exams/purchases';
 import ExamPurchaseModal from './ExamPurchaseModal';
 
@@ -65,18 +67,20 @@ let purchaseStatus = 'pending';
 let unlocked = false;
 let price = 2000;
 const onExamChange = jest.fn();
+const onClose = jest.fn();
 const open = () =>
   render(
     <ExamPurchaseModal
       examId={2}
       level={1}
       onExamChange={onExamChange}
-      onClose={jest.fn()}
+      onClose={onClose}
     />,
   );
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(AppState.addEventListener).mockReturnValue({ remove: jest.fn() });
   unlocked = false;
   price = 2000;
   purchaseStatus = 'pending';
@@ -116,7 +120,7 @@ beforeEach(() => {
   (instance.post as jest.Mock).mockReturnValue({ json: async () => order });
 });
 
-test('double confirmation creates one order, returning from payOS checks the backend, and reopening restores the order', async () => {
+test('a success redirect checks the same order, blocks repeat payment and closes only after access is refreshed', async () => {
   const sheet = open();
   const buy = await sheet.findByText('Xác nhận mua đề');
   await act(async () => {
@@ -134,7 +138,10 @@ test('double confirmation creates one order, returning from payOS checks the bac
       }),
     ).toBe(false);
   });
-  expect(sheet.getByText('Tiếp tục thanh toán')).toBeTruthy();
+  expect(sheet.getByText(/Đang xác nhận giao dịch/)).toBeTruthy();
+  expect(sheet.queryByText('Tiếp tục thanh toán')).toBeNull();
+  expect(sheet.queryByText('Xác nhận mua đề')).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
   expect(onExamChange).not.toHaveBeenCalledWith(
     expect.objectContaining({
       access: expect.objectContaining({ canAttempt: true }),
@@ -142,20 +149,109 @@ test('double confirmation creates one order, returning from payOS checks the bac
   );
   sheet.unmount();
   const restored = open();
-  await restored.findByText('Tiếp tục thanh toán');
+  await restored.findByText(/Đang xác nhận giao dịch/);
   expect(instance.post).toHaveBeenCalledTimes(1);
   purchaseStatus = 'paid';
   fireEvent.press(restored.getByText('Kiểm tra lại'));
-  await restored.findByText(/Đang cập nhật quyền/);
+  await restored.findByText(/đang cập nhật quyền/);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(restored.queryByText('Xác nhận mua đề')).toBeNull();
+  expect(trackedExamPayments(1)).toEqual([
+    { examId: 2, paymentId: id, state: 'paid' },
+  ]);
   unlocked = true;
   fireEvent.press(restored.getByText('Kiểm tra lại'));
-  await restored.findByText('Về danh sách đề');
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(pendingExamPayments(1)).toEqual([]);
   expect(onExamChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
       access: expect.objectContaining({ isPurchased: true }),
     }),
   );
+});
+
+test('handles the iOS new-window return and automatically goes back on a confirmed purchase', async () => {
+  const sheet = open();
+  fireEvent.press(await sheet.findByText('Xác nhận mua đề'));
+  await waitFor(() => expect(WebView).toHaveBeenCalled());
+  const webProps = (WebView as unknown as jest.Mock).mock.calls.at(-1)[0];
+  purchaseStatus = 'paid';
+  unlocked = true;
+  await act(async () =>
+    webProps.onOpenWindow({
+      nativeEvent: {
+        targetUrl: websiteUrl + '/exams/2/?payment=' + id + '&status=PAID',
+      },
+    }),
+  );
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(onExamChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      access: expect.objectContaining({ canAttempt: true, isPurchased: true }),
+    }),
+  );
+});
+
+test('checks the order when the WebView rejects a redirect to another origin', async () => {
+  const sheet = open();
+  fireEvent.press(await sheet.findByText('Xác nhận mua đề'));
+  await waitFor(() => expect(WebView).toHaveBeenCalled());
+  const webProps = (WebView as unknown as jest.Mock).mock.calls.at(-1)[0];
+  purchaseStatus = 'paid';
+  unlocked = true;
+  await act(async () => {
+    expect(
+      webProps.onShouldStartLoadWithRequest({
+        url: 'https://example.org/return',
+        isTopFrame: true,
+      }),
+    ).toBe(false);
+  });
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(instance.get).toHaveBeenCalledWith(
+    'exam-payments/' + id,
+    expect.anything(),
+  );
+});
+
+test('confirms payment on foreground even when the callback never arrives', async () => {
+  let foreground: (state: 'active') => void = () => {};
+  jest
+    .mocked(AppState.addEventListener)
+    .mockImplementation((_event, listener) => {
+      foreground = listener;
+      return { remove: jest.fn() };
+    });
+  const sheet = open();
+  fireEvent.press(await sheet.findByText('Xác nhận mua đề'));
+  await waitFor(() => expect(WebView).toHaveBeenCalled());
+  purchaseStatus = 'paid';
+  unlocked = true;
+  await act(async () => foreground('active'));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+});
+
+test('never offers a new payment when reopening a verified order with delayed access', async () => {
+  savePendingExamPayment(1, 2, id, scope, 'paid');
+  const sheet = open();
+  await sheet.findByText(/đang cập nhật quyền/);
+  expect(sheet.queryByText('Xác nhận mua đề')).toBeNull();
+  expect(sheet.queryByText('Tiếp tục thanh toán')).toBeNull();
+  expect(instance.post).not.toHaveBeenCalled();
+  unlocked = true;
+  fireEvent.press(sheet.getByText('Kiểm tra lại'));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+});
+
+test('checks access before continuing a pending order and closes if the exam was already unlocked', async () => {
+  savePendingExamPayment(1, 2, id, scope);
+  const sheet = open();
+  const resume = await sheet.findByText('Tiếp tục thanh toán');
+  unlocked = true;
+  fireEvent.press(resume);
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(instance.post).not.toHaveBeenCalled();
+  expect(WebView).not.toHaveBeenCalled();
 });
 
 test.each(['expired', 'cancelled'])(

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme, hs, vs, ms } from '@/theme';
 
@@ -39,6 +39,8 @@ export function LearningTimeCard({
   pendingCount = 0,
 }: LearningTimeCardProps) {
   const { colors, layout } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const stackTiles = width / fontScale < 300;
 
   return (
     <View style={{ paddingHorizontal: hs(16), marginBottom: vs(16) }}>
@@ -85,6 +87,7 @@ export function LearningTimeCard({
               fontSize: ms(16),
               fontWeight: '700',
               marginLeft: hs(12),
+              flexShrink: 1,
             }}
           >
             Thời gian học
@@ -94,20 +97,21 @@ export function LearningTimeCard({
         {/* Grid Tiles */}
         <View style={{ rowGap: vs(8) }}>
           {/* Row 1 */}
-          <View style={[layout.row, { columnGap: hs(8) }]}>
+          <View style={{ flexDirection: stackTiles ? 'column' : 'row', gap: hs(8) }}>
             <View
               style={{
                 alignItems: 'center',
                 backgroundColor: '#F5F6F8',
                 borderRadius: ms(10),
-                flex: 1,
+                flex: stackTiles ? undefined : 1,
+                paddingHorizontal: hs(8),
                 paddingVertical: vs(12),
               }}
             >
               <Text style={{ color: '#000000', fontSize: ms(14), fontWeight: '700' }}>
                 {dataStatus ?? formatStudySeconds(timeTodaySeconds ?? timeToday * 3600)}
               </Text>
-              <Text style={{ color: '#000000', fontSize: ms(16), marginTop: vs(2), fontWeight: '800' }}>
+              <Text style={{ color: '#000000', fontSize: ms(16), marginTop: vs(2), fontWeight: '800', textAlign: 'center' }}>
                 Hôm nay
               </Text>
             </View>
@@ -116,14 +120,15 @@ export function LearningTimeCard({
                 alignItems: 'center',
                 backgroundColor: '#F5F6F8',
                 borderRadius: ms(10),
-                flex: 1,
+                flex: stackTiles ? undefined : 1,
+                paddingHorizontal: hs(8),
                 paddingVertical: vs(12),
               }}
             >
               <Text style={{ color: '#000000', fontSize: ms(14), fontWeight: '700' }}>
                 {dataStatus ?? formatStudySeconds(time7DaysSeconds ?? time7Days * 3600)}
               </Text>
-              <Text style={{ color: '#000000', fontSize: ms(16), marginTop: vs(2), fontWeight: '800' }}>
+              <Text style={{ color: '#000000', fontSize: ms(16), marginTop: vs(2), fontWeight: '800', textAlign: 'center' }}>
                 7 ngày qua
               </Text>
             </View>

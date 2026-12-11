@@ -4,6 +4,8 @@
 
 Bản Android và iOS cài thử dùng cùng luồng mua ngay trong ứng dụng bằng payOS. Mỗi cấp HSK có một đề mẫu miễn phí. Học viên mua từng đề một lần và làm lại trên web hoặc điện thoại bằng cùng tài khoản. Backend quyết định đề mẫu, giá bằng VND và quyền làm bài. Khi phát hành trên cửa hàng, cần lựa chọn kênh thanh toán phù hợp với thị trường phát hành.
 
+Tính năng dùng API và cấu hình đang chạy. Chỉ xem xét thay đổi backend khi API hiện tại thiếu dữ liệu hoặc thao tác cần thiết để hoàn thành yêu cầu.
+
 ## Các phần triển khai theo thứ tự
 
 | Phần | Thay đổi | Điều kiện nghiệm thu |
@@ -19,11 +21,11 @@ Bản Android và iOS cài thử dùng cùng luồng mua ngay trong ứng dụng
 - `POST /api/v1/exam-payments/exams/:examId/checkout` tạo hoặc trả về đơn hiện hành. Khi tài khoản đã có quyền, API có thể trả ngay `accessGranted: true`.
 - `GET /api/v1/exam-payments/:paymentId` trả trạng thái đơn của học viên. Backend nhận webhook, đối chiếu số tiền với payOS và ghi quyền tại máy chủ. Trang quay lại chỉ báo cho app kiểm tra giao dịch.
 - Đề mẫu là đề còn tồn tại có ID nhỏ nhất ở từng cấp. Giá đề trả phí lấy từ `EXAM_PRICE_VND`. Đơn đang chờ giữ số tiền tại thời điểm tạo. Nếu giá hoặc số tiền thay đổi, học viên xem lại trước khi tiếp tục.
-- Chi tiết đề khóa trả số câu và nhãn kỹ năng của từng phần. App hiện hỗ trợ nghe, đọc và viết. App dùng `sections[].skills` khi API cung cấp đủ danh sách kỹ năng, hoặc dùng nhãn `sections[].skill` của backend hiện tại. Với API hiện tại, một phần trộn kỹ năng có thể chứa kỹ năng khác nhãn của câu đầu. Bản bổ sung backend giải quyết trường hợp đó. Nội dung câu hỏi và đáp án chỉ được trả theo quyền.
+- Chi tiết đề khóa trả số câu và nhãn `sections[].skill` của từng phần. App dựa vào nhãn này khi xác nhận mua và hỗ trợ nghe, đọc, viết. Với một phần có nhiều kỹ năng, nhãn hiện tại phản ánh câu đầu tiên. App kiểm tra từng câu khi tải nội dung để làm bài. API trả nội dung câu hỏi và đáp án theo quyền của tài khoản.
 
 ## Cấu hình bản cài
 
-App dùng `API_URL` đã cấu hình trong dự án. Học viên chỉ cần đăng nhập và có kết nối mạng khi mua. Cấu hình payOS và webhook nằm trên backend. Đặt `PAYOS_RETURN_ORIGIN` trên backend trùng origin của `websiteUrl` trong `app.json` để nút quay lại dẫn thẳng về trạng thái đơn.
+App dùng `API_URL` đã cấu hình trong dự án. Học viên cần đăng nhập và có kết nối mạng khi mua. App dùng `websiteUrl` trong `app.json` để nhận diện trang quay lại của đơn payOS. Khi trở lại app, học viên cũng có thể bấm **Kiểm tra lại** để truy vấn trạng thái từ API.
 
 Trong bản cài thử, `examCheckout` trong `app.json` có giá trị `payos`. Đổi thành `disabled` rồi build lại để ẩn chức năng mua và tiếp tục cho phép học viên làm các đề đã có quyền. Với bản phân phối qua App Store hoặc Google Play, cần chọn phương thức bán nội dung số theo cửa hàng và thị trường. Nếu áp dụng cơ chế mặc định, phần phát hành qua cửa hàng cần thêm StoreKit hoặc Google Play Billing cùng bước xác thực giao dịch ở backend. [Apple App Review Guidelines, mục 3.1](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase) · [Chính sách thanh toán trên Google Play](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en)
 
@@ -42,10 +44,18 @@ Chạy hai tệp kiểm thử thanh toán từ thư mục `app_hsk` bằng lện
 yarn test --runInBand --runTestsByPath src/services/exams/purchases.test.ts src/screens/Education/Exams/Hsk/ExamPurchaseModal.test.tsx
 ```
 
-Ngày 11/12/2026, API đang triển khai trả đủ giá và quyền cho đề **HSK 1 · H11334** (ID 19). Đề có 20 câu Nghe hiểu và 20 câu Đọc hiểu. App đọc được cả hai phần và cho mở màn hình mua với API hiện tại. Backend có thể bổ sung trường `skills` cho đề trộn kỹ năng thông qua thay đổi ở `Trice_HSK_Admin/backend/src/exams/exam-view.ts`.
+Ngày 11/12/2026, API đang triển khai trả giá, quyền truy cập và nhãn hai phần của đề **HSK 1 · H11334** (ID 19), gồm 20 câu Nghe hiểu và 20 câu Đọc hiểu. App đọc được cả hai phần và cho mở màn hình mua với API hiện tại.
 
-Hai bộ kiểm thử mua đề đạt 12/12 ca, gồm cả dữ liệu có cấu trúc như đề H11334 trên máy chủ. Backend đạt 204/204 ca kiểm thử đơn vị và vượt qua kiểm tra TypeScript. Metro tạo được bundle release cho Android và iOS. Khi chạy toàn bộ kiểm thử app, 4 ca ở `Example` và `Skeleton` vẫn lỗi. Kiểm tra TypeScript toàn app ghi nhận 14 lỗi trùng với lần chạy trước khi thêm tính năng. Phần thử với ngân hàng và kiểm tra quyền trên hai thiết bị bằng giao dịch thật còn chờ nghiệm thu.
+Hai bộ kiểm thử mua đề đạt 12/12 ca, gồm cả dữ liệu có cấu trúc như đề H11334 trên máy chủ. Đã tạo và kiểm tra gói APK Android và IPA iPhone từ commit `1c9e2da`. Khi chạy toàn bộ kiểm thử app, 4 ca ở `Example` và `Skeleton` vẫn lỗi. Kiểm tra TypeScript toàn app ghi nhận 14 lỗi trùng với lần chạy trước khi thêm tính năng. Phần thử với ngân hàng và kiểm tra quyền trên hai thiết bị bằng giao dịch thật còn chờ nghiệm thu.
 
 ## Nghiệm thu trên thiết bị
 
 Trên mỗi hệ điều hành, dùng hai tài khoản học viên và một cấp HSK có đề mẫu cùng đề trả phí. Kiểm tra lần lượt việc làm đề miễn phí, mở đơn, chuyển sang ngân hàng, hủy, đóng hẳn app rồi mở lại và mất mạng trong lúc chờ. Với giao dịch được phép thanh toán, kiểm tra lại quyền trên web và thiết bị thứ hai, sau đó đổi tài khoản trên cùng thiết bị. Đối chiếu giao dịch trên trang doanh thu của quản trị viên.
+
+## Bản sửa sau khi thử trên iPhone 12
+
+Tiêu đề Thống kê nằm trong vùng an toàn của màn hình. Danh sách đề dùng một cột trên điện thoại và hai cột khi vùng hiển thị rộng và cỡ chữ phù hợp. Thẻ hiện mã đề, số câu, thời lượng và trạng thái mua với nền đơn sắc.
+
+App theo dõi cùng mã đơn khi payOS chuyển hướng, mở cửa sổ mới hoặc khi người học quay lại từ app ngân hàng. App nhớ các đơn đang xác nhận hoặc đã trả tiền theo tài khoản, ẩn thao tác trả thêm khi đang đối soát và tự về danh sách sau khi API cấp quyền làm đề. Bản sửa dùng các API hiện có.
+
+Đã chạy 24 ca kiểm thử, gồm các cấu hình hiển thị iOS và Android, chữ phóng to, quay về từ payOS, mất kết nối và khôi phục quyền sau khi đóng màn thanh toán. Cần kiểm tra bản cài mới trên máy thực và dùng giao dịch đã có để đối chiếu quyền của đúng tài khoản.

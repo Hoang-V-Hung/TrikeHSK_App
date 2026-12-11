@@ -29,7 +29,7 @@ export function ActivityTimeCard({ dataStatus, activityTimes }: ActivityTimeCard
             const percent = total > 0 ? seconds / total * 100 : 0;
             return (
               <View key={activity.key}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: vs(4) }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: hs(8), justifyContent: 'space-between', marginBottom: vs(4) }}>
                   <Text style={{ color: '#000000', fontSize: ms(14), fontWeight: '600' }}>{activity.label}</Text>
                   <Text style={{ color: '#6B7280', fontSize: ms(12) }}>{missing ?? (formatStudySeconds(seconds) + ' · ' + Math.round(percent) + '%')}</Text>
                 </View>

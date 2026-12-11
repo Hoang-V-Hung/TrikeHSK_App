@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { View, Text, FlatList, SafeAreaView, ActivityIndicator, Modal, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, FlatList, ActivityIndicator, Modal, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, Keyboard, ScrollView, useWindowDimensions } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppAlert } from '@/services/feedback/appAlert';
 import { ScreenHeader } from '@/components/molecules';
 import { HskExamCard } from './HskExamCard';
 import ExamPurchaseModal from './ExamPurchaseModal';
-import { examSaleIssue, payosEnabled, pendingExamPayments } from '@/services/exams/purchases';
+import { examSaleIssue, payosEnabled, pendingExamPayments, trackedExamPayments } from '@/services/exams/purchases';
 import { isOffline } from '@/services/offline/store';
 import { examsApi, ExamResponseMismatchError } from '@/services/exams/api';
 import { transformBackendExamToApp } from '@/services/exams/transformers';
@@ -24,7 +25,8 @@ interface Props {
 
 export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, onViewResult }: Props) => {
   const { colors } = useTheme();
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const columns = width >= 600 && fontScale < 1.3 ? 2 : 1;
   const controlSizes = useControlSizes();
   // Align the icon with the first line, regardless of how many lines the title wraps to.
   const closeButtonTop = ms(24) + (ms(26) * fontScale - controlSizes.touchTarget) / 2;
@@ -35,9 +37,11 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
   const requestInFlight = useRef(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [selectedExam, setSelectedExam] = useState<HskExam | null>(null);
   const [purchaseId, setPurchaseId] = useState<number>();
+  const closePurchase = useCallback(() => setPurchaseId(undefined), []);
   const refreshedExams = useRef(new Map<string, HskExam>());
   const updateExam = useCallback((detail: HskExam) => {
     refreshedExams.current.set(detail.id, detail);
@@ -62,6 +66,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
         requestInFlight.current = false;
         setIsLoading(false);
         setIsLoadingMore(false);
+        setRefreshing(false);
       }
     }
   }, [hskLevel]);
@@ -76,6 +81,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
     setPurchaseId(payosEnabled ? pendingExamPayments(hskLevel)[0]?.examId : undefined);
     setIsLoading(true);
     setIsLoadingMore(false);
+    setRefreshing(false);
     void loadPage(1, requestGeneration);
     return () => { generation.current += 1; };
   }, [loadPage, hskLevel]);
@@ -117,13 +123,18 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
     }
   };
 
-  const visibleExams = fullList;
-  const pending = pendingExamPayments(hskLevel);
+  const orders = new Map(trackedExamPayments(hskLevel).map(order => [order.examId, order.state ?? 'pending'] as const));
+  const refreshList = () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    refreshedExams.current.clear();
+    void loadPage(1, ++generation.current);
+  };
 
   if (isLoading && !purchaseId) {
     return (
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-        <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} onBack={onBack} />
+      <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
+        <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} titleNumberOfLines={2} onBack={onBack} />
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
           <ActivityIndicator size="large" color="#1E3A8A" />
         </View>
@@ -132,22 +143,25 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.surface }}>
-      <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} onBack={onBack} />
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} titleNumberOfLines={2} onBack={onBack} />
 
       <FlatList
-        data={visibleExams}
+        key={columns}
+        data={fullList}
         keyExtractor={(item) => item.id}
-        numColumns={2}
-        columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: vs(16) }}
-        contentContainerStyle={{ paddingHorizontal: hs(12), paddingTop: vs(8), paddingBottom: vs(80) }}
+        numColumns={columns}
+        columnWrapperStyle={columns === 2 ? { justifyContent: 'space-between' } : undefined}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 20 }}
         showsVerticalScrollIndicator={false}
+        refreshing={refreshing}
+        onRefresh={refreshList}
         renderItem={({ item }) => (
           <HskExamCard 
             key={item.id} 
             item={item} 
-            pending={pending.some(entry => entry.examId === Number(item.id))}
-            hskLevel={hskLevel}
+            order={orders.get(Number(item.id))}
+            compact={columns === 1}
             onPress={() => handlePressExam(item)} 
             result={examResults?.[item.id]}
             onHistoryPress={() => onViewResult?.(item.id)}
@@ -168,7 +182,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
 
       {purchaseId !== undefined && <ExamPurchaseModal key={purchaseId} examId={purchaseId} level={hskLevel}
         listedExam={fullList.find(item => Number(item.id) === purchaseId)} onExamChange={updateExam}
-        onClose={() => setPurchaseId(undefined)} />}
+        onClose={closePurchase} />}
 
       {isLoadingMore && (
         <View style={{

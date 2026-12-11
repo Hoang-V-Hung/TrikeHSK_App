@@ -22,9 +22,10 @@ import {
   getPurchaseExam,
   hasExamPrice,
   isOpenPayment,
+  isPaidPaymentReturn,
   isPaymentReturn,
   isPayosUrl,
-  pendingExamPayments,
+  trackedExamPayments,
   savePendingExamPayment,
   type ExamPayment,
 } from '@/services/exams/purchases';
@@ -53,13 +54,15 @@ export default function ExamPurchaseModal({
   const [checkoutUrl, setCheckoutUrl] = useState<string>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checkingAccess, setCheckingAccess] = useState(false);
   const inFlight = useRef(false);
   const lifecycle = useRef<AbortController | null>(null);
   const [scope] = useState(accountScope);
   const [session] = useState(getAuthSessionVersion);
+  const orderReturned = useRef<string | undefined>(undefined);
 
   const run = useCallback(
-    async (action: 'refresh' | 'buy', agreedPrice?: number) => {
+    async (action: 'refresh' | 'buy' | 'continue', agreedPrice?: number) => {
       const signal = lifecycle.current?.signal;
       const current = () =>
         !!signal &&
@@ -79,45 +82,50 @@ export default function ExamPurchaseModal({
       inFlight.current = true;
       setBusy(true);
       setError('');
-      const saved = pendingExamPayments(level, scope).find(
+      const saved = trackedExamPayments(level, scope).find(
         (entry) => entry.examId === examId,
       );
-      let readingSavedOrder = false;
       try {
         let order: ExamPayment | null = null;
         let detail: HskExam | undefined;
-        if (action === 'buy') {
+        let confirmed = saved?.state === 'paid';
+        if (action !== 'refresh' && !saved?.state) {
           detail = await getPurchaseExam(examId, signal);
           if (!current()) return;
           setExam(detail);
           onExamChange(detail);
           if (!detail.access?.canAttempt) {
-            if (
-              !hasExamPrice(detail.access) ||
-              detail.access.price !== agreedPrice
-            ) {
-              setError(
-                'Giá đề đã thay đổi. Hãy xem lại giá trước khi xác nhận.',
-              );
-              return;
+            if (action === 'continue' && saved) {
+              order = await getExamPayment(examId, saved.paymentId, signal);
+            } else {
+              if (
+                !hasExamPrice(detail.access) ||
+                (!saved && detail.access.price !== agreedPrice)
+              ) {
+                setError(
+                  'Giá đề đã thay đổi. Hãy xem lại giá trước khi xác nhận.',
+                );
+                return;
+              }
+              order = await checkoutExam(examId, signal);
+              confirmed = order === null;
+              if (confirmed && current()) setCheckingAccess(true);
             }
-            order = await checkoutExam(examId, signal);
             detail = undefined;
           }
-        } else if (saved) {
-          readingSavedOrder = true;
+        } else if (saved && !confirmed) {
           order = await getExamPayment(examId, saved.paymentId, signal);
-          readingSavedOrder = false;
         }
         if (!current()) return;
         if (order) {
           setPayment(order);
           if (isOpenPayment(order)) {
             savePendingExamPayment(level, examId, order.id, scope);
-            if (action === 'buy' && order.checkoutUrl) {
-              if (order.amount === agreedPrice)
+            if (action !== 'refresh' && !saved?.state && order.checkoutUrl) {
+              if (order.amount === agreedPrice) {
+                orderReturned.current = undefined;
                 setCheckoutUrl(order.checkoutUrl);
-              else
+              } else
                 setError(
                   'Số tiền trên đơn khác với giá vừa xem. Hãy kiểm tra số tiền trước khi tiếp tục.',
                 );
@@ -125,30 +133,36 @@ export default function ExamPurchaseModal({
             return;
           }
           setCheckoutUrl(undefined);
-          if (!order.accessGranted)
+          if (order.accessGranted) {
+            confirmed = true;
+            savePendingExamPayment(level, examId, order.id, scope, 'paid');
+          } else if (
+            !trackedExamPayments(level, scope).find(
+              (entry) => entry.examId === examId,
+            )?.state
+          ) {
             savePendingExamPayment(level, examId, null, scope);
+          }
         }
         detail ??= await getPurchaseExam(examId, signal);
         if (!current()) return;
         setExam(detail);
-        onExamChange(detail);
         if (detail.access?.canAttempt) {
-          setCheckoutUrl(undefined);
-          setPayment(undefined);
-          savePendingExamPayment(level, examId, null, scope);
-        } else if (order?.accessGranted || (action === 'buy' && !order)) {
-          setError('Đang cập nhật quyền làm bài. Vui lòng kiểm tra lại.');
+          const id = order?.id ?? saved?.paymentId;
+          if (id && detail.access.isPurchased)
+            savePendingExamPayment(level, examId, id, scope, 'paid');
+          else savePendingExamPayment(level, examId, null, scope);
+          onExamChange(detail);
+          onClose();
+        } else if (confirmed) {
+          setError(
+            'Hệ thống đang cập nhật quyền làm bài. Vui lòng chờ hoặc kiểm tra lại.',
+          );
+        } else {
+          onExamChange(detail);
         }
       } catch (cause) {
         if (!current()) return;
-        if (
-          readingSavedOrder &&
-          (cause as { response?: Response })?.response?.status === 404
-        ) {
-          savePendingExamPayment(level, examId, null, scope);
-          setPayment(undefined);
-          setCheckoutUrl(undefined);
-        }
         const feedback = await getFormErrors(
           cause,
           'Chưa nhận được kết quả từ máy chủ. Vui lòng kiểm tra lại.',
@@ -162,7 +176,7 @@ export default function ExamPurchaseModal({
         }
       }
     },
-    [examId, level, onExamChange, scope, session],
+    [examId, level, onExamChange, onClose, scope, session],
   );
 
   useEffect(() => {
@@ -180,28 +194,46 @@ export default function ExamPurchaseModal({
   }, [run]);
 
   const pending = payment && isOpenPayment(payment);
+  const saved = trackedExamPayments(level, scope).find(
+    (entry) => entry.examId === examId,
+  );
+  const checking = !!saved?.state || checkingAccess;
+  const hasReceipt = !!saved;
   useEffect(() => {
-    if (!pending || offline) return;
+    if ((!hasReceipt && !checkingAccess) || offline) return;
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active') void run('refresh');
+      if (
+        AppState.currentState !== 'background' &&
+        AppState.currentState !== 'inactive'
+      )
+        void run('refresh');
     }, 8000);
     return () => clearInterval(timer);
-  }, [pending, offline, run]);
+  }, [hasReceipt, checkingAccess, offline, run]);
 
   const backFromCheckout = () => {
     setCheckoutUrl(undefined);
     void run('refresh');
   };
+  const handleReturn = (url: string) => {
+    if (!payment || !isPaymentReturn(url, examId, payment.id)) return false;
+    if (orderReturned.current === payment.id) return true;
+    orderReturned.current = payment.id;
+    if (scope && isPaidPaymentReturn(url))
+      savePendingExamPayment(level, examId, payment.id, scope, 'checking');
+    backFromCheckout();
+    return true;
+  };
+  const handleCheckoutExit = (url: string) => {
+    // A return URL can only ask the app to check the current order.
+    if (!handleReturn(url)) void run('refresh');
+  };
   const amount = pending ? payment.amount : exam?.access?.price;
-  const unlocked = exam?.access?.canAttempt === true;
-  const pendingId = pendingExamPayments(level, scope).find(
-    (entry) => entry.examId === examId,
-  )?.paymentId;
-  const showBuy = !pendingId && !unlocked && hasExamPrice(exam?.access);
+  const showBuy = !hasReceipt && !checking && hasExamPrice(exam?.access);
   const title =
     exam?.name || listedExam?.name || payment?.examTitle || 'Đề thi HSK';
-  const stateText = unlocked
-    ? 'Đề đã mở. Bạn có thể làm bài và làm lại bằng tài khoản này.'
+  const stateText = checking
+    ? 'Đang xác nhận giao dịch và kiểm tra quyền làm đề.'
     : pending
       ? 'Đang chờ payOS xác nhận. Nếu đã chuyển khoản, hãy kiểm tra lại trạng thái.'
       : payment?.status === 'cancelled'
@@ -221,6 +253,7 @@ export default function ExamPurchaseModal({
       >
         <ScreenHeader
           title={checkoutUrl ? 'Thanh toán payOS' : 'Quyền làm đề'}
+          titleNumberOfLines={2}
           onBack={checkoutUrl ? backFromCheckout : onClose}
         />
         {checkoutUrl ? (
@@ -232,12 +265,15 @@ export default function ExamPurchaseModal({
               allowFileAccess={false}
               mixedContentMode="never"
               setSupportMultipleWindows={false}
-              onShouldStartLoadWithRequest={({ url }) => {
+              onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
                 if (url === 'about:blank' || isPayosUrl(url)) return true;
-                if (payment && isPaymentReturn(url, examId, payment.id))
-                  backFromCheckout();
+                if (isTopFrame !== false) handleCheckoutExit(url);
                 return false;
               }}
+              onNavigationStateChange={({ url }) => handleReturn(url)}
+              onOpenWindow={({ nativeEvent }) =>
+                handleCheckoutExit(nativeEvent.targetUrl)
+              }
               startInLoadingState
               renderLoading={() => (
                 <ActivityIndicator accessibilityLabel="Đang tải trang payOS" />
@@ -258,6 +294,13 @@ export default function ExamPurchaseModal({
                 });
               }}
             />
+            <Button
+              fullWidth
+              variant="text"
+              title="Kiểm tra thanh toán"
+              disabled={busy || offline}
+              onPress={backFromCheckout}
+            />
           </>
         ) : (
           <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
@@ -271,7 +314,7 @@ export default function ExamPurchaseModal({
             >
               {title}
             </Text>
-            {amount !== undefined && !unlocked && (
+            {amount !== undefined && (showBuy || (!!pending && !checking)) && (
               <Text
                 style={{
                   color: colors.dialogText,
@@ -296,46 +339,40 @@ export default function ExamPurchaseModal({
             {busy && (
               <ActivityIndicator accessibilityLabel="Đang kiểm tra giao dịch" />
             )}
-            {unlocked ? (
-              <Button fullWidth title="Về danh sách đề" onPress={onClose} />
-            ) : (
-              <>
-                {showBuy && (
-                  <Button
-                    fullWidth
-                    title="Xác nhận mua đề"
-                    disabled={busy || offline}
-                    onPress={() => void run('buy', amount)}
-                  />
-                )}
-                {pending && payment.checkoutUrl && (
-                  <Button
-                    fullWidth
-                    title="Tiếp tục thanh toán"
-                    disabled={offline}
-                    onPress={() =>
-                      setCheckoutUrl(payment.checkoutUrl ?? undefined)
-                    }
-                  />
-                )}
-                {pending && !payment.checkoutUrl && (
-                  <Button
-                    title="Lấy lại liên kết thanh toán"
-                    disabled={busy || offline}
-                    onPress={() => void run('buy', payment.amount)}
-                  />
-                )}
-                {(!!pendingId || !!error || !exam) && (
-                  <Button
-                    fullWidth
-                    variant="outline"
-                    title="Kiểm tra lại"
-                    disabled={busy || offline}
-                    onPress={() => void run('refresh')}
-                  />
-                )}
-              </>
-            )}
+            <>
+              {showBuy && (
+                <Button
+                  fullWidth
+                  title="Xác nhận mua đề"
+                  disabled={busy || offline}
+                  onPress={() => void run('buy', amount)}
+                />
+              )}
+              {!checking && pending && payment.checkoutUrl && (
+                <Button
+                  fullWidth
+                  title="Tiếp tục thanh toán"
+                  disabled={busy || offline}
+                  onPress={() => void run('continue', payment.amount)}
+                />
+              )}
+              {!checking && pending && !payment.checkoutUrl && (
+                <Button
+                  title="Lấy lại liên kết thanh toán"
+                  disabled={busy || offline}
+                  onPress={() => void run('buy', payment.amount)}
+                />
+              )}
+              {(hasReceipt || checking || !!error || !exam) && (
+                <Button
+                  fullWidth
+                  variant="outline"
+                  title="Kiểm tra lại"
+                  disabled={busy || offline}
+                  onPress={() => void run('refresh')}
+                />
+              )}
+            </>
           </ScrollView>
         )}
       </SafeAreaView>

@@ -88,6 +88,9 @@ test('accepts the exact payOS authority and only the return for this exam and or
   }
   const callback = websiteUrl + '/exams/2?payment=' + id;
   expect(isPaymentReturn(callback + '&status=PAID', 2, id)).toBe(true);
+  expect(
+    isPaymentReturn(callback.replace('/2?', '/2/?') + '&status=PAID', 2, id),
+  ).toBe(true);
   for (const address of [
     callback.replace('/2?', '/3?'),
     callback + '&payment=another',

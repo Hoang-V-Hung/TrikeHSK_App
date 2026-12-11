@@ -20,6 +20,7 @@ export const formatExamPrice = (amount: number) =>
 export function hasExamPrice(access?: ExamAccess): access is ExamAccess {
   return (
     access?.canAttempt === false &&
+    access.isPurchased === false &&
     access.currency === 'VND' &&
     Number.isSafeInteger(access.price) &&
     access.price > 0
@@ -36,7 +37,10 @@ export function examSaleIssue(exam: HskExam): string | undefined {
 }
 
 export async function getPurchaseExam(examId: number, signal: AbortSignal) {
-  const response = await instance.get('exams/' + examId, { signal });
+  const response = await instance.get('exams/' + examId, {
+    signal,
+    headers: { 'Cache-Control': 'no-cache' },
+  });
   if (isOffline() || response.headers.get('X-HSK-Offline') === '1')
     throw new Error('Hãy kết nối mạng để kiểm tra quyền mua đề.');
   const detail = await response.json<BackendExam>();
@@ -91,10 +95,18 @@ export function isPaymentReturn(
       !url.username &&
       !url.password &&
       url.origin === new URL(websiteUrl).origin &&
-      url.pathname === '/exams/' + examId &&
+      url.pathname.replace(/\/$/, '') === '/exams/' + examId &&
       payments.length === 1 &&
       payments[0] === paymentId
     );
+  } catch {
+    return false;
+  }
+}
+
+export function isPaidPaymentReturn(value: string): boolean {
+  try {
+    return new URL(value).searchParams.get('status') === 'PAID';
   } catch {
     return false;
   }
@@ -154,29 +166,43 @@ export async function getExamPayment(
   signal: AbortSignal,
 ) {
   const data = await instance
-    .get('exam-payments/' + encodeURIComponent(id), { signal })
+    .get('exam-payments/' + encodeURIComponent(id), {
+      signal,
+      headers: { 'Cache-Control': 'no-cache' },
+    })
     .json<unknown>();
   return readExamPayment(data, examId, id);
 }
 
-export type PendingExamPayment = { examId: number; paymentId: string };
+export type TrackedExamPayment = {
+  examId: number;
+  paymentId: string;
+  state?: 'checking' | 'paid';
+};
+export const trackedExamPayments = (level: number, scope = accountScope()) =>
+  readOffline<TrackedExamPayment[]>('exam-payments:' + level, [], scope);
+
 export const pendingExamPayments = (level: number, scope = accountScope()) =>
-  readOffline<PendingExamPayment[]>('exam-payments:' + level, [], scope);
+  trackedExamPayments(level, scope).filter((entry) => entry.state !== 'paid');
 
 export function savePendingExamPayment(
   level: number,
   examId: number,
   paymentId: string | null,
   scope: string,
+  state?: TrackedExamPayment['state'],
 ) {
   if (scope !== accountScope()) return;
-  const entries = pendingExamPayments(level, scope);
-  if (
-    (entries.find((entry) => entry.examId === examId)?.paymentId ?? null) ===
-    paymentId
-  )
+  const entries = trackedExamPayments(level, scope);
+  const last = entries.find((entry) => entry.examId === examId);
+  const nextState =
+    last && last.paymentId === paymentId && (last.state === 'paid' || !state)
+      ? last.state
+      : state;
+  if ((last?.paymentId ?? null) === paymentId && last?.state === nextState)
     return;
   const rest = entries.filter((entry) => entry.examId !== examId);
-  if (paymentId) rest.unshift({ examId, paymentId });
+  if (paymentId)
+    rest.unshift({ examId, paymentId, ...(nextState && { state: nextState }) });
   writeOffline('exam-payments:' + level, rest, scope);
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ScreenHeader } from '@/components/molecules';
+import { SafeScreen } from '@/components/templates';
 import { AppAlert } from '@/services/feedback/appAlert';
 
 import { useTheme, hs, vs } from '@/theme';
@@ -13,14 +14,14 @@ import { useDashboardStats } from '@/services/analytics/useAnalytics';
 import { getPendingStudyCount, subscribeStudyEvents } from '@/services/analytics/recording';
 
 export function StatisticsContent() {
-  const { layout } = useTheme();
+  const { colors } = useTheme();
   const { data: dashboardData, isError } = useDashboardStats();
   const pendingCount = useSyncExternalStore(subscribeStudyEvents, getPendingStudyCount, getPendingStudyCount);
   const dataStatus = isError ? 'Không tải được' : !dashboardData ? 'Đang tải…' : undefined;
   useEffect(() => { if (isError) AppAlert.error('Chưa tải được thống kê', 'Vui lòng kiểm tra kết nối và thử lại.'); }, [isError]);
 
   return (
-    <View style={[layout.flex_1, { backgroundColor: '#FFFFFF' }]}>
+    <SafeScreen edges={['top', 'left', 'right']} style={{ backgroundColor: colors.surface }}>
       <ScrollView
         contentContainerStyle={{ paddingBottom: vs(24) }}
         showsVerticalScrollIndicator={false}
@@ -54,7 +55,7 @@ export function StatisticsContent() {
         </View>
 
       </ScrollView>
-    </View>
+    </SafeScreen>
   );
 }
 

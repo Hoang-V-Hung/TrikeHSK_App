@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, useWindowDimensions } from 'react-native';
+import type { ViewStyle } from 'react-native';
 import { useTheme, hs, vs, ms } from '@/theme';
 
 import { formatHours } from './LearningTimeCard';
@@ -22,6 +23,9 @@ export function WeeklyChartCard({
   chart7Dates,
 }: WeeklyChartCardProps) {
   const { layout } = useTheme();
+  const { width, fontScale } = useWindowDimensions();
+  const stackTiles = width / fontScale < 300;
+  const tileRowStyle: ViewStyle = { flexDirection: stackTiles ? 'column' : 'row', gap: hs(8) };
 
   const dayNames = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
   const safeChart = chart7Days.length === 7 ? chart7Days : [0, 0, 0, 0, 0, 0, 0];
@@ -76,7 +80,7 @@ export function WeeklyChartCard({
           style={{
             alignItems: 'flex-end',
             flexDirection: 'row',
-            height: vs(76),
+            minHeight: vs(76),
             justifyContent: 'space-between',
             marginBottom: vs(6),
             paddingHorizontal: hs(4),
@@ -118,18 +122,19 @@ export function WeeklyChartCard({
         {/* 2x2 Stats Grid */}
         <View style={{ rowGap: vs(8) }}>
           {/* Row 1 */}
-          <View style={[layout.row, { columnGap: hs(8) }]}>
+          <View style={tileRowStyle}>
             <View
               style={{
                 alignItems: 'center',
                 backgroundColor: '#F5F6F8',
                 borderRadius: ms(10),
-                flex: 1,
+                flex: stackTiles ? undefined : 1,
+                paddingHorizontal: hs(8),
                 paddingVertical: vs(10),
               }}
             >
-              <Text style={{ color: '#000000', fontSize: ms(14) }}>
-                Trung bình mỗi ngày học
+              <Text style={{ color: '#000000', fontSize: ms(14), textAlign: 'center' }}>
+                Trung bình/ngày học
               </Text>
               <Text style={{ color: '#000000', fontSize: ms(16), fontWeight: '700', marginTop: vs(2) }}>
                 {dataStatus ?? formatHours(averagePerDay)}
@@ -140,11 +145,12 @@ export function WeeklyChartCard({
                 alignItems: 'center',
                 backgroundColor: '#F5F6F8',
                 borderRadius: ms(10),
-                flex: 1,
+                flex: stackTiles ? undefined : 1,
+                paddingHorizontal: hs(8),
                 paddingVertical: vs(10),
               }}
             >
-              <Text style={{ color: '#000000', fontSize: ms(14) }}>
+              <Text style={{ color: '#000000', fontSize: ms(14), textAlign: 'center' }}>
                 Số ngày có học
               </Text>
               <Text style={{ color: '#000000', fontSize: ms(16), fontWeight: '700', marginTop: vs(2) }}>
@@ -154,17 +160,18 @@ export function WeeklyChartCard({
           </View>
 
           {/* Row 2 */}
-          <View style={[layout.row, { columnGap: hs(8) }]}>
+          <View style={tileRowStyle}>
             <View
               style={{
                 alignItems: 'center',
                 backgroundColor: '#F5F6F8',
                 borderRadius: ms(10),
-                flex: 1,
+                flex: stackTiles ? undefined : 1,
+                paddingHorizontal: hs(8),
                 paddingVertical: vs(10),
               }}
             >
-              <Text style={{ color: '#000000', fontSize: ms(14) }}>
+              <Text style={{ color: '#000000', fontSize: ms(14), textAlign: 'center' }}>
                 Ngày học nhiều nhất
               </Text>
               <Text style={{ color: '#000000', fontSize: ms(16), fontWeight: '700', marginTop: vs(2) }}>
@@ -176,11 +183,12 @@ export function WeeklyChartCard({
                 alignItems: 'center',
                 backgroundColor: '#F5F6F8',
                 borderRadius: ms(10),
-                flex: 1,
+                flex: stackTiles ? undefined : 1,
+                paddingHorizontal: hs(8),
                 paddingVertical: vs(10),
               }}
             >
-              <Text style={{ color: '#000000', fontSize: ms(14) }}>
+              <Text style={{ color: '#000000', fontSize: ms(14), textAlign: 'center' }}>
                 Chuỗi ngày dài nhất
               </Text>
               <Text style={{ color: '#000000', fontSize: ms(16), fontWeight: '700', marginTop: vs(2) }}>
