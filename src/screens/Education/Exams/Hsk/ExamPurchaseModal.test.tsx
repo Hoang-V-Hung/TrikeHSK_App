@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor, act } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AppState, Text } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { websiteUrl } from '../../../../../app.json';
 import { instance } from '@/services/instance';
@@ -68,12 +68,15 @@ let unlocked = false;
 let price = 2000;
 const onExamChange = jest.fn();
 const onClose = jest.fn();
+const onReturnToList = jest.fn();
 const open = () =>
   render(
     <ExamPurchaseModal
       examId={2}
       level={1}
+      visible
       onExamChange={onExamChange}
+      onReturnToList={onReturnToList}
       onClose={onClose}
     />,
   );
@@ -139,6 +142,7 @@ test('a success redirect checks the same order, blocks repeat payment and closes
     ).toBe(false);
   });
   expect(sheet.getByText(/Đang xác nhận giao dịch/)).toBeTruthy();
+  expect(onReturnToList).toHaveBeenCalledTimes(1);
   expect(sheet.queryByText('Tiếp tục thanh toán')).toBeNull();
   expect(sheet.queryByText('Xác nhận mua đề')).toBeNull();
   expect(onClose).not.toHaveBeenCalled();
@@ -163,6 +167,74 @@ test('a success redirect checks the same order, blocks repeat payment and closes
   fireEvent.press(restored.getByText('Kiểm tra lại'));
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   expect(pendingExamPayments(1)).toEqual([]);
+  expect(onExamChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      access: expect.objectContaining({ isPurchased: true }),
+    }),
+  );
+});
+
+test('returns to the exam list as soon as payOS shows success while API verification is still in flight', async () => {
+  function Screen() {
+    const [visible, setVisible] = React.useState(true);
+    const returnToList = React.useCallback(() => {
+      onReturnToList();
+      setVisible(false);
+    }, []);
+    return (
+      <>
+        <Text>Danh sách đề</Text>
+        <ExamPurchaseModal
+          examId={2}
+          level={1}
+          visible={visible}
+          onExamChange={onExamChange}
+          onReturnToList={returnToList}
+          onClose={onClose}
+        />
+      </>
+    );
+  }
+  const sheet = render(<Screen />);
+  fireEvent.press(await sheet.findByText('Xác nhận mua đề'));
+  await waitFor(() => expect(WebView).toHaveBeenCalled());
+  const webProps = (WebView as unknown as jest.Mock).mock.calls.at(-1)[0];
+  const get = instance.get as jest.Mock;
+  const originalGet = get.getMockImplementation()!;
+  let resolveStatus!: (value: typeof order) => void;
+  get.mockImplementation((path, options) =>
+    path === 'exam-payments/' + id
+      ? {
+          json: () =>
+            new Promise((resolve) => {
+              resolveStatus = resolve;
+            }),
+        }
+      : originalGet(path, options),
+  );
+
+  await act(async () => {
+    webProps.onNavigationStateChange({ url: order.checkoutUrl + '/success/' });
+  });
+  expect(onReturnToList).toHaveBeenCalledTimes(1);
+  expect(sheet.getByText('Danh sách đề')).toBeTruthy();
+  expect(sheet.queryByText('Kiểm tra thanh toán')).toBeNull();
+  expect(trackedExamPayments(1)).toMatchObject([
+    { paymentId: id, state: 'checking' },
+  ]);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onExamChange).not.toHaveBeenCalledWith(
+    expect.objectContaining({
+      access: expect.objectContaining({ canAttempt: true }),
+    }),
+  );
+
+  unlocked = true;
+  await act(async () => {
+    resolveStatus({ ...order, status: 'paid', accessGranted: true });
+  });
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(onReturnToList).toHaveBeenCalledTimes(1);
   expect(onExamChange).toHaveBeenLastCalledWith(
     expect.objectContaining({
       access: expect.objectContaining({ isPurchased: true }),

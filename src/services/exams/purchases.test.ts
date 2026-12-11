@@ -5,6 +5,7 @@ import {
   checkoutExam,
   getPurchaseExam,
   isPaymentReturn,
+  isPayosSuccessPage,
   isPayosUrl,
   pendingExamPayments,
   readExamPayment,
@@ -25,6 +26,34 @@ jest.mock('../offline/store', () => {
     writeOffline: (key: string, value: unknown, scope: string) =>
       memory.set(scope + ':' + key, value),
   };
+});
+
+test('recognizes only the success page for the active payOS link', () => {
+  expect(isPayosSuccessPage(url + '/success/', url)).toBe(true);
+  expect(isPayosSuccessPage(url + '/success?lang=vi', url + '?lang=vi')).toBe(
+    true,
+  );
+  expect(
+    isPayosSuccessPage(
+      'https://next.pay.payos.vn/web/1234567890123456/success',
+      url,
+    ),
+  ).toBe(true);
+  expect(isPayosSuccessPage(url, url)).toBe(false);
+  expect(isPayosSuccessPage(url + '/cancel/', url)).toBe(false);
+  expect(isPayosSuccessPage(url + '/success/anything', url)).toBe(false);
+  expect(
+    isPayosSuccessPage(
+      'https://pay.payos.vn/web/0000000000000000/success/',
+      url,
+    ),
+  ).toBe(false);
+  expect(
+    isPayosSuccessPage(
+      url.replace('pay.payos.vn', 'pay.payos.vn.example.org') + '/success/',
+      url,
+    ),
+  ).toBe(false);
 });
 
 const id = '30567ba5-abde-4f8e-913d-83c778ea21ef';

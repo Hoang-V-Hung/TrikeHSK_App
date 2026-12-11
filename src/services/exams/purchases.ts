@@ -83,6 +83,19 @@ export function isPayosUrl(value: string): boolean {
   );
 }
 
+export function isPayosSuccessPage(
+  value: string,
+  checkoutUrl: string,
+): boolean {
+  if (!isPayosUrl(value) || !isPayosUrl(checkoutUrl)) return false;
+  const checkoutPath = new URL(checkoutUrl).pathname.replace(/\/$/, '');
+  const destination = new URL(value).pathname.replace(/\/$/, '');
+  return (
+    /^\/web\/[a-z0-9-]+$/i.test(checkoutPath) &&
+    destination === checkoutPath + '/success'
+  );
+}
+
 export function isPaymentReturn(
   value: string,
   examId: number,

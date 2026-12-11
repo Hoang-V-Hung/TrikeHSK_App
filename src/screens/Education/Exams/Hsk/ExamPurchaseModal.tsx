@@ -24,6 +24,7 @@ import {
   isOpenPayment,
   isPaidPaymentReturn,
   isPaymentReturn,
+  isPayosSuccessPage,
   isPayosUrl,
   trackedExamPayments,
   savePendingExamPayment,
@@ -35,16 +36,20 @@ import type { HskExam } from '../../types';
 interface Props {
   examId: number;
   level: number;
+  visible: boolean;
   listedExam?: HskExam;
   onExamChange: (exam: HskExam) => void;
+  onReturnToList: () => void;
   onClose: () => void;
 }
 
 export default function ExamPurchaseModal({
   examId,
   level,
+  visible,
   listedExam,
   onExamChange,
+  onReturnToList,
   onClose,
 }: Props) {
   const { colors } = useTheme();
@@ -60,6 +65,15 @@ export default function ExamPurchaseModal({
   const [scope] = useState(accountScope);
   const [session] = useState(getAuthSessionVersion);
   const orderReturned = useRef<string | undefined>(undefined);
+  const returnAfterPayment = useCallback(
+    (id: string) => {
+      if (orderReturned.current === id) return;
+      orderReturned.current = id;
+      setCheckoutUrl(undefined);
+      onReturnToList();
+    },
+    [onReturnToList],
+  );
 
   const run = useCallback(
     async (action: 'refresh' | 'buy' | 'continue', agreedPrice?: number) => {
@@ -136,6 +150,7 @@ export default function ExamPurchaseModal({
           if (order.accessGranted) {
             confirmed = true;
             savePendingExamPayment(level, examId, order.id, scope, 'paid');
+            returnAfterPayment(order.id);
           } else if (
             !trackedExamPayments(level, scope).find(
               (entry) => entry.examId === examId,
@@ -176,7 +191,7 @@ export default function ExamPurchaseModal({
         }
       }
     },
-    [examId, level, onExamChange, onClose, scope, session],
+    [examId, level, onExamChange, onClose, returnAfterPayment, scope, session],
   );
 
   useEffect(() => {
@@ -216,13 +231,27 @@ export default function ExamPurchaseModal({
     void run('refresh');
   };
   const handleReturn = (url: string) => {
-    if (!payment || !isPaymentReturn(url, examId, payment.id)) return false;
-    if (orderReturned.current === payment.id) return true;
-    orderReturned.current = payment.id;
-    if (scope && isPaidPaymentReturn(url))
+    if (!checkoutUrl || !payment) return false;
+    const storeReturn = isPaymentReturn(url, examId, payment.id);
+    if (
+      isPayosSuccessPage(url, checkoutUrl) ||
+      (storeReturn && isPaidPaymentReturn(url))
+    ) {
+      if (
+        !scope ||
+        accountScope() !== scope ||
+        getAuthSessionVersion() !== session
+      )
+        return true;
+      if (orderReturned.current === payment.id) return true;
+      // The checkout page is a signal to return to the app. The API still grants access.
       savePendingExamPayment(level, examId, payment.id, scope, 'checking');
-    backFromCheckout();
-    return true;
+      returnAfterPayment(payment.id);
+      void run('refresh');
+      return true;
+    }
+    if (storeReturn) backFromCheckout();
+    return storeReturn;
   };
   const handleCheckoutExit = (url: string) => {
     // A return URL can only ask the app to check the current order.
@@ -244,7 +273,7 @@ export default function ExamPurchaseModal({
 
   return (
     <Modal
-      visible
+      visible={visible}
       presentationStyle="fullScreen"
       onRequestClose={checkoutUrl ? backFromCheckout : onClose}
     >
@@ -266,8 +295,9 @@ export default function ExamPurchaseModal({
               mixedContentMode="never"
               setSupportMultipleWindows={false}
               onShouldStartLoadWithRequest={({ url, isTopFrame }) => {
+                if (isTopFrame !== false && handleReturn(url)) return false;
                 if (url === 'about:blank' || isPayosUrl(url)) return true;
-                if (isTopFrame !== false) handleCheckoutExit(url);
+                if (isTopFrame !== false) void run('refresh');
                 return false;
               }}
               onNavigationStateChange={({ url }) => handleReturn(url)}

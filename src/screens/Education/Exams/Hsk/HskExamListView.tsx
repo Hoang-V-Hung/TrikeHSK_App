@@ -42,8 +42,11 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
   const [refreshing, setRefreshing] = useState(false);
 
   const [selectedExam, setSelectedExam] = useState<HskExam | null>(null);
-  const [purchaseId, setPurchaseId] = useState<number>();
-  const closePurchase = useCallback(() => setPurchaseId(undefined), []);
+  const [purchase, setPurchase] = useState<{ id: number; visible: boolean }>();
+  const closePurchase = useCallback(() => setPurchase(undefined), []);
+  const returnToList = useCallback(() => {
+    setPurchase(current => current?.visible ? { ...current, visible: false } : current);
+  }, []);
   const refreshedExams = useRef(new Map<string, HskExam>());
   const updateExam = useCallback((detail: HskExam) => {
     refreshedExams.current.set(detail.id, detail);
@@ -80,7 +83,8 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
     setPage(0);
     setTotalPages(1);
     setSelectedExam(null);
-    setPurchaseId(payosEnabled ? pendingExamPayments(hskLevel)[0]?.examId : undefined);
+    const saved = payosEnabled ? pendingExamPayments(hskLevel)[0] : undefined;
+    setPurchase(saved ? { id: saved.examId, visible: !saved.state } : undefined);
     setIsLoading(true);
     setIsLoadingMore(false);
     setRefreshing(false);
@@ -91,7 +95,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
   const handlePressExam = (item: HskExam) => {
     if (item.access?.canAttempt !== true && payosEnabled && item.totalQuestions && !item.unsupportedSkills?.length) {
       if (isOffline()) AppAlert.info('Đang ngoại tuyến', 'Kết nối mạng để kiểm tra hoặc mua đề này.');
-      else setPurchaseId(Number(item.id));
+      else setPurchase({ id: Number(item.id), visible: true });
       return;
     }
     const problem = examSaleIssue(item);
@@ -133,7 +137,7 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
     void loadPage(1, ++generation.current);
   };
 
-  if (isLoading && !purchaseId) {
+  if (isLoading && !purchase) {
     return (
       <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.surface }}>
         <ScreenHeader title={`HSK ${hskLevel} - Đề thi thử`} titleNumberOfLines={2} onBack={onBack} />
@@ -182,9 +186,9 @@ export const HskExamListView = ({ hskLevel, onBack, onSelectExam, examResults, o
         }
       />
 
-      {purchaseId !== undefined && <ExamPurchaseModal key={purchaseId} examId={purchaseId} level={hskLevel}
-        listedExam={fullList.find(item => Number(item.id) === purchaseId)} onExamChange={updateExam}
-        onClose={closePurchase} />}
+      {purchase && <ExamPurchaseModal key={purchase.id} examId={purchase.id} level={hskLevel}
+        listedExam={fullList.find(item => Number(item.id) === purchase.id)} onExamChange={updateExam}
+        visible={purchase.visible} onReturnToList={returnToList} onClose={closePurchase} />}
 
       {isLoadingMore && (
         <View style={{

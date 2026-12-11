@@ -5,13 +5,14 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { examsApi } from '@/services/exams/api';
 import { HskExamCard } from './HskExamCard';
+import ExamPurchaseModal from './ExamPurchaseModal';
 import { HskExamListView } from './HskExamListView';
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
@@ -177,4 +178,41 @@ test('continues numbering in server display order on the next page', async () =>
     ['19', 2],
     ['15', 3],
   ]);
+});
+
+test('returning from checkout hides the modal while keeping its pending order attached to the list', async () => {
+  jest
+    .mocked(useWindowDimensions)
+    .mockReturnValue({ width: 390, height: 844, fontScale: 1, scale: 3 });
+  jest
+    .mocked(useSafeAreaInsets)
+    .mockReturnValue({ top: 47, left: 0, right: 0, bottom: 34 });
+  getExams.mockResolvedValue({
+    totalPages: 1,
+    page: 1,
+    limit: 10,
+    total: 1,
+    data: [
+      {
+        ...exam,
+        access: {
+          canAttempt: false,
+          isPurchased: false,
+          isFree: false,
+          price: 2000,
+          currency: 'VND',
+        },
+      },
+    ],
+  });
+  render(<HskExamListView hskLevel={1} onBack={jest.fn()} />);
+  await screen.findByText(exam.title);
+  const card = screen.getByRole('button', { name: /Đề H11334/ });
+  fireEvent.press(card);
+  const purchase = () => screen.UNSAFE_getByType(ExamPurchaseModal);
+  expect(purchase().props).toMatchObject({ examId: exam.id, visible: true });
+  act(() => purchase().props.onReturnToList());
+  expect(purchase().props).toMatchObject({ examId: exam.id, visible: false });
+  fireEvent.press(card);
+  expect(purchase().props).toMatchObject({ examId: exam.id, visible: true });
 });

@@ -48,7 +48,7 @@ export const HskExamCard = ({
     accessLabel =
       order === 'pending'
         ? 'Đơn đang chờ · Kiểm tra'
-        : 'Kiểm tra quyền làm bài';
+        : 'Đang xác nhận · Kiểm tra';
   } else if (hasExamPrice(item.access))
     accessLabel = payosEnabled
       ? 'Mua đề · ' + formatExamPrice(item.access.price)

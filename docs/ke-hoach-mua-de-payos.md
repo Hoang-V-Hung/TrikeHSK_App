@@ -56,6 +56,6 @@ Trên mỗi hệ điều hành, dùng hai tài khoản học viên và một c�
 
 Tiêu đề Thống kê nằm trong vùng an toàn của màn hình. Danh sách đề giữ lưới hai cột và bố cục thẻ gốc. Số đỏ trên nền là thứ tự hiển thị 01, 02, 03. Mỗi số nằm gọn trong viền thẻ và tiếp tục đếm khi tải thêm đề. Trong Cài đặt, nhãn có thể xuống dòng để công tắc nằm trong thẻ.
 
-App theo dõi cùng mã đơn khi payOS chuyển hướng, mở cửa sổ mới hoặc khi người học quay lại từ app ngân hàng. App nhớ các đơn đang xác nhận hoặc đã trả tiền theo tài khoản, ẩn thao tác trả thêm khi đang đối soát và tự về danh sách sau khi API cấp quyền làm đề. Bản sửa dùng các API hiện có.
+App theo dõi cùng mã đơn khi payOS chuyển hướng, mở cửa sổ mới hoặc khi người học quay lại từ app ngân hàng. Khi WebView đến trang thành công của đúng đơn, app tự về danh sách ngay và hiện **Đang xác nhận** nếu quyền làm đề chưa cập nhật. App tiếp tục hỏi API ở nền và đổi thẻ sang **Đã mua · Làm bài** khi quyền đã được xác nhận. Nếu mở lại thẻ trong lúc chờ, app cho xem trạng thái của đơn đang có.
 
-Đã chạy 26 ca kiểm thử, gồm lưới hai cột, thứ tự liên tục khi tải thêm đề, công tắc Cài đặt, vùng an toàn, quay về từ payOS, mất kết nối và khôi phục quyền làm đề. Cần kiểm tra bản cài mới trên máy thực và dùng giao dịch đã có để đối chiếu quyền của đúng tài khoản.
+Đã chạy 29 ca kiểm thử, gồm lưới hai cột, thứ tự liên tục khi tải thêm đề, công tắc Cài đặt, vùng an toàn, quay về từ trang thành công payOS khi API còn chờ, mất kết nối và khôi phục quyền làm đề. Cần kiểm tra bản cài mới trên máy thực và dùng giao dịch đã có để đối chiếu quyền của đúng tài khoản.
