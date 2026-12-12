@@ -17,10 +17,17 @@ export interface OfflineFiles {
     token: string,
   ): Promise<{ uri: string; bytes: number }>;
   removePack(scope: string): Promise<void>;
-  isConnected(): Promise<boolean>;
 }
 export const offlineFiles = NativeModules.OfflineContent as
   OfflineFiles | undefined;
+
+export class OfflineUnavailableError extends Error {
+  constructor() {
+    super('Dữ liệu này chưa được lưu trên máy. Hãy kết nối mạng để mở.');
+    this.name = 'OfflineUnavailableError';
+  }
+}
+
 type CachedResponse = { key: string; body: unknown; at: number; size: number };
 export type CachedMedia = {
   url: string;
@@ -77,7 +84,12 @@ export async function loadLesson<T>(
     data = await load();
   } catch (error) {
     const status = (error as { response?: { status?: number } })?.response?.status;
-    if (isOffline() && saved && sameAccount() && !(status && status < 500)) {
+    if (
+      saved &&
+      sameAccount() &&
+      (error instanceof OfflineUnavailableError ||
+        (status !== undefined ? status >= 500 : isOffline()))
+    ) {
       return reopen(saved);
     }
     throw error;

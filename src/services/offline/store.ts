@@ -42,11 +42,12 @@ export const accountScope = (): string | null => {
   return isAuthenticated() && id ? `${API_BASE_URL}|${id}` : null;
 };
 let revision = 0;
-let connected = true;
 let backendReachable = true;
+let responseVersion = 0;
 let cachedScope: string | null = null;
 let cachedPacks: OfflinePack[] | undefined;
 const listeners = new Set<() => void>();
+const backendFailureListeners = new Set<() => void>();
 export const notifyOffline = () => {
   revision += 1;
   listeners.forEach((listener) => listener());
@@ -106,21 +107,27 @@ export const getPacks = (): OfflinePack[] => {
   });
   return cachedPacks;
 };
-// Old persisted manual switches are intentionally ignored: connectivity alone controls offline.
-export const isOffline = () => !connected || !backendReachable;
+export const isOffline = () => !backendReachable;
 export const setBackendReachable = (value: boolean) => {
   if (backendReachable !== value) {
     backendReachable = value;
     notifyOffline();
   }
 };
-export const setConnected = (value: boolean) => {
-  if (value !== connected) {
-    connected = value;
-    notifyOffline();
-  }
+export const backendResponseVersion = () => responseVersion;
+export const recordBackendResponse = () => {
+  responseVersion += 1;
+  setBackendReachable(true);
 };
-export const getConnected = () => connected;
+export const reportBackendFailure = () => {
+  backendFailureListeners.forEach((listener) => listener());
+};
+export const subscribeBackendFailure = (listener: () => void) => {
+  backendFailureListeners.add(listener);
+  return () => {
+    backendFailureListeners.delete(listener);
+  };
+};
 export const localMedia = (url: string): string | undefined => {
   for (const pack of getPacks()) if (pack.media[url]) return pack.media[url];
   return readOffline<Array<{ url: string; uri: string }>>('media-v2', []).find(

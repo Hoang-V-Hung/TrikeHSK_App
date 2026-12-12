@@ -9,12 +9,12 @@ import { subscribeAuthSession } from '../storage';
 import { offlineFiles, warmLessonMedia } from './cache';
 import { API_BASE_URL } from '../config';
 import {
+  backendResponseVersion,
   getPendingEvents,
-  getConnected,
   isOffline,
   offlineRevision,
-  setConnected,
   setBackendReachable,
+  subscribeBackendFailure,
   subscribeOffline,
 } from './store';
 import { syncOfflineEvents } from './sync';
@@ -24,67 +24,86 @@ export const useOffline = () =>
 export const useIsOffline = () =>
   useSyncExternalStore(subscribeOffline, isOffline, isOffline);
 
+const PROBE_TIMEOUT = 4000;
+const CONFIRM_AFTER = 1000;
+const RETRY_OFFLINE_AFTER = 5000;
+const CHECK_ONLINE_AFTER = 30000;
+
 export function useOfflineRuntime(client: QueryClient) {
   useEffect(() => {
     let alive = true;
-    let networkRevision = 0;
-    let probing = false;
+    let state = AppState.currentState;
     let probeController: AbortController | undefined;
-    const probe = async () => {
-      if (probing) return;
-      probing = true;
-      const revision = networkRevision;
+    let probeTimer: ReturnType<typeof setTimeout> | undefined;
+    let confirmationPending = false;
+    const synchronize = () => syncOfflineEvents();
+    const stopProbe = () => {
+      clearTimeout(probeTimer);
+      confirmationPending = false;
+      const previous = probeController;
+      probeController = undefined;
+      previous?.abort();
+    };
+    const probe = async (
+      confirming = false,
+      version = backendResponseVersion(),
+    ) => {
+      confirmationPending = false;
       const controller = new AbortController();
       probeController = controller;
-      const timeout = setTimeout(() => controller.abort(), 4000);
+      const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT);
+      let reachable = false;
       try {
-        // No token, no data writes: even a 404 proves the API host can be reached.
+        // The API root may return 404. Any response below 500 confirms reachability.
         const response = await fetch(API_BASE_URL, {
           method: 'HEAD',
+          headers: { 'Cache-Control': 'no-cache' },
           signal: controller.signal,
         });
-        if (alive && revision === networkRevision)
-          setBackendReachable(response.status < 500);
+        reachable = response.status < 500;
       } catch {
-        if (alive && revision === networkRevision) setBackendReachable(false);
+        // A timeout or network error counts as one failed check.
       } finally {
         clearTimeout(timeout);
-        probing = false;
-        if (alive && getConnected() && revision !== networkRevision)
-          void probe();
-        else if (alive && !isOffline()) void warmLessonMedia(null);
       }
-    };
-    const refresh = () => {
-      if (!offlineFiles) {
-        void probe();
-        return;
+      if (probeController !== controller) return;
+      probeController = undefined;
+      let needsConfirmation = false;
+      if (reachable) {
+        setBackendReachable(true);
+        void warmLessonMedia(null);
+      } else if (version === backendResponseVersion()) {
+        // A real API reply received during these checks takes precedence.
+        needsConfirmation = !confirming && !isOffline();
+        if (!needsConfirmation) setBackendReachable(false);
       }
-      const before = networkRevision;
-      void offlineFiles
-        ?.isConnected()
-        .then((value) => {
-          if (alive && before === networkRevision) {
-            setConnected(value);
-            if (value) void probe();
-          }
-        })
-        .catch(() => undefined);
+      confirmationPending = needsConfirmation;
+      probeTimer = needsConfirmation
+        ? setTimeout(() => void probe(true, version), CONFIRM_AFTER)
+        : setTimeout(
+            () => {
+              void probe();
+              void synchronize();
+            },
+            isOffline() ? RETRY_OFFLINE_AFTER : CHECK_ONLINE_AFTER,
+          );
     };
+    const refresh = (delay = 0) => {
+      stopProbe();
+      if (state === 'background' || state === 'inactive') return;
+      if (delay) probeTimer = setTimeout(() => void probe(), delay);
+      else void probe();
+    };
+    // Android's network events can arrive in bursts during a Wi-Fi/cellular handoff.
     const connection = offlineFiles
       ? new NativeEventEmitter(offlineFiles as never).addListener(
           'hskOfflineConnection',
-          (value: boolean) => {
-            networkRevision += 1;
-            setConnected(value);
-            if (value) void probe();
-          },
+          () => refresh(300),
         )
       : undefined;
     let wasOffline = isOffline();
     let previousPending = getPendingEvents().length;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-    const synchronize = () => syncOfflineEvents();
     const changed = () => {
       const offline = isOffline();
       const changedMode = wasOffline !== offline;
@@ -110,34 +129,32 @@ export function useOfflineRuntime(client: QueryClient) {
       }
     };
     const unsubscribe = subscribeOffline(changed);
+    const unsubscribeFailures = subscribeBackendFailure(() => {
+      if (!probeController && !confirmationPending && !isOffline()) refresh();
+    });
     const auth = subscribeAuthSession(() => {
       refresh();
       void synchronize();
     });
-    const foreground = AppState.addEventListener('change', (state) => {
+    const foreground = AppState.addEventListener('change', (nextState) => {
+      state = nextState;
       focusManager.setFocused(state === 'active');
       if (state === 'active') {
         refresh();
         void synchronize();
-      }
+      } else stopProbe();
     });
-    const retry = setInterval(() => {
-      if (AppState.currentState === 'active') {
-        refresh();
-        void synchronize();
-      }
-    }, 30000);
     refresh();
     changed();
     void synchronize();
     return () => {
       alive = false;
-      probeController?.abort();
+      stopProbe();
       connection?.remove();
       foreground.remove();
       auth();
       unsubscribe();
-      clearInterval(retry);
+      unsubscribeFailures();
       clearTimeout(refreshTimer);
     };
   }, [client]);

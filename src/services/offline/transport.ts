@@ -1,5 +1,4 @@
 import { API_BASE_URL } from '../config';
-import { cacheResponse, cachedLessons, cachedResponses, readCachedResponse } from './cache';
 import type {
   BackendPracticeSet,
   BackendQuestion,
@@ -9,21 +8,23 @@ import type { BackendExam } from '../exams/types';
 import type { Vocabulary } from '../vocabulary/types';
 import { getAuthSessionVersion, getUser } from '../storage';
 import {
+  cacheResponse,
+  cachedLessons,
+  cachedResponses,
+  OfflineUnavailableError,
+  readCachedResponse,
+} from './cache';
+import {
   accountScope,
   getPacks,
   isOffline,
-  setBackendReachable,
+  recordBackendResponse,
+  reportBackendFailure,
   subscribeOffline,
 } from './store';
 
-export class OfflineUnavailableError extends Error {
-  constructor() {
-    super(
-      'Dữ liệu này chưa được lưu trên máy. Hãy kết nối mạng để mở.',
-    );
-    this.name = 'OfflineUnavailableError';
-  }
-}
+export { OfflineUnavailableError } from './cache';
+
 const normalize = (value: string) =>
   value
     .normalize('NFD')
@@ -183,18 +184,14 @@ export const offlineFetch: typeof fetch = async (input, init) => {
   const scope = accountScope();
   const version = getAuthSessionVersion();
   const route = url.pathname.slice(api.pathname.length).replace(/^\//, '');
-  const allowed =
-    request.method === 'GET' &&
+  const backendRequest =
     url.origin === api.origin &&
-    url.pathname.startsWith(api.pathname + '/') &&
-    cacheable(route);
+    url.pathname.startsWith(api.pathname + '/');
+  const allowed = request.method === 'GET' && backendRequest && cacheable(route);
+  const sameSession = () =>
+    scope === accountScope() && version === getAuthSessionVersion();
   const cached = () => {
-    if (
-      !scope ||
-      scope !== accountScope() ||
-      version !== getAuthSessionVersion()
-    )
-      return undefined;
+    if (!scope || !sameSession()) return undefined;
 
     if (route === 'auth/me') {
       const user = getUser();
@@ -225,10 +222,7 @@ export const offlineFetch: typeof fetch = async (input, init) => {
           fetch(input, init),
           new Promise<Response>((resolve, reject) => {
             unsubscribe = subscribeOffline(() => {
-              if (
-                scope !== accountScope() ||
-                version !== getAuthSessionVersion()
-              ) {
+              if (!sameSession()) {
                 reject(new Error('Phiên đăng nhập đã thay đổi.'));
               } else if (isOffline()) {
                 const fallback = cached();
@@ -243,25 +237,23 @@ export const offlineFetch: typeof fetch = async (input, init) => {
       }
     }
   } catch (error) {
-    if (request.signal?.aborted) {
+    if (request.signal?.aborted || init?.signal?.aborted) {
       const fallback = allowed ? cached() : undefined;
       if (fallback) return fallback;
       throw error;
     }
-    if (allowed) {
-      setBackendReachable(false);
+    if (backendRequest && sameSession() && !isOffline()) reportBackendFailure();
+    if (allowed && sameSession()) {
       const fallback = cached();
       if (fallback) return fallback;
+      throw new OfflineUnavailableError();
     }
     throw error;
   }
-  if (
-    scope &&
-    (scope !== accountScope() || version !== getAuthSessionVersion())
-  )
+  if (scope && !sameSession())
     throw new Error('Phiên đăng nhập đã thay đổi.');
   if (result.headers.get('X-HSK-Offline') === '1') return result;
-  if (result.ok) setBackendReachable(true);
+  if (backendRequest && result.status < 500) recordBackendResponse();
   if (allowed && result.status >= 500) {
     const fallback = cached();
     if (fallback) return fallback;
